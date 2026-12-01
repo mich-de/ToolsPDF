@@ -3,6 +3,12 @@
 
 /// Versione e novita', la piu' recente per prima.
 const NEWS: &[(&str, &str)] = &[(
+    "2.0.0",
+    "• OCR nuovo: il testo delle scansioni ora lo legge PaddleOCR, nello stesso programma ma in un motore separato nella cartella ocr accanto alla barra. Riconosce meglio le scansioni storte, le foto e i moduli; resta tutto offline.\n\
+     • Hindi e devanagari: in Impostazioni c'è \"Lingua OCR\". Scegli Devanagari per i documenti in hindi, marathi e simili; Latino (predefinito) per italiano, inglese e le altre lingue occidentali.\n\
+     • Se la cartella ocr non c'è, Tools PDF usa l'OCR di Windows come prima: nessun documento resta senza testo.\n\
+     • Le scritte lette restano selezionabili e copiabili; il riquadro di ogni parola segue il testo trovato, anche sulle pagine ruotate.\n",
+), (
     "1.5.1",
     "• Comprimi, Dividi e Unisci: se il testo non si riesce a riconoscere, il documento si comprime lo stesso e il riepilogo lo segnala.\n\
      • Scansioni molto grandi: l'OCR non si ferma più sulle pagine oltre 10 000 pixel; la pagina viene rimpicciolita e il testo resta selezionabile.\n",

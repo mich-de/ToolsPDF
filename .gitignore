@@ -1,6 +1,13 @@
 # Compilazione
 rust/target/
 
+# Sidecar OCR: ambiente Python e prodotti di PyInstaller
+rust/ocr/.venv/
+rust/ocr/build/
+dist/
+# Copia del motore accanto alla barra compilata
+/ocr/
+
 # Eseguibili: si pubblicano come release, non nel codice
 *.exe
 *.exe.new

@@ -12,13 +12,42 @@ use super::text_layer::Word;
 
 pub(super) const MAX_DIMENSION: u32 = 10000;
 
-/// Vero se Windows ha almeno una lingua con riconoscimento del testo.
+/// Vero se c'e' un motore OCR utilizzabile: il sidecar PaddleOCR accanto
+/// alla barra oppure almeno una lingua con riconoscimento del testo in Windows.
 pub fn available() -> bool {
+    super::paddle::available() || windows_available()
+}
+
+fn windows_available() -> bool {
     in_com_thread(|| OcrEngine::TryCreateFromUserProfileLanguages().is_ok()).unwrap_or(false)
 }
 
+/// Nome del motore in uso, mostrato nella pagina Info.
+pub fn engine_name() -> &'static str {
+    if super::paddle::available() {
+        "PaddleOCR"
+    } else if windows_available() {
+        "OCR di Windows"
+    } else {
+        "nessun motore disponibile"
+    }
+}
+
 /// Parole trovate, con coordinate normalizzate da 0 a 1 rispetto all'immagine.
+/// Se il sidecar PaddleOCR e' installato lo usa; altrimenti (o se il sidecar
+/// fallisce) passa all'OCR di Windows, che resta la rete di sicurezza.
 pub fn recognize(image: &RgbImage) -> Result<Vec<Word>, String> {
+    if super::paddle::available() {
+        let lang = if super::ocr_devanagari() { "devanagari" } else { "latino" };
+        match super::paddle::recognize(image, lang) {
+            Ok(words) => return Ok(words),
+            Err(error) => eprintln!("PaddleOCR non riuscito ({error}): uso l'OCR di Windows"),
+        }
+    }
+    recognize_windows(image)
+}
+
+fn recognize_windows(image: &RgbImage) -> Result<Vec<Word>, String> {
     in_com_thread(|| recognize_inner(image)).unwrap_or_else(|| Err("OCR non avviabile".into()))
 }
 

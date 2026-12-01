@@ -2,7 +2,7 @@
 
 ```yaml
 registro_codebase:
-  ultimo_aggiornamento: "2026-12-01 (OCR: le pagine renderizzate oltre 10 000 px non bloccano piu' Comprimi/Dividi/Unisci. render_for_ocr abbassa i DPI (max 9996 px) e ocr::recognize rimpicciolisce le immagini troppo grandi; se l'OCR fallisce per altri motivi Comprimi, Dividi e Unisci continuano senza testo e lo scrivono nel riepilogo (compress_pdf_maybe_ocr / compress_image_maybe_ocr + TextizeError::{Fatal,Ocr}); provato sul CV Sanyukta (5 scansioni 2153x3143 pt: 2,16 MB -> 0,89 MB con 518 parole, 9 s). Prima 2026-11-20 (versione 1.5.0: anteprima grande della pagina acquisita nel pannello Scanner: due colonne, pannello largo 640 in Mode::Scanner (panel::WIDTH_SCANNER), scanner::page_preview -> tools::preview::Thumb con cache in scanner_panel::PreviewImage; prima versione 1.4.0 dopo la 1.3.0 pubblicata; compilata la 1.3.0: fix import windows-sys/VARIANT dello scanner, pannello Scanner collegato a Mode::Scanner, tasto Scanner e banner aggiornamento nella barra, set_topmost del pannello, WM_CAPTURECHANGED per Firme/Foto; prima 2026-11-13 13:30 (VERSIONE 1.3.0 al posto della 1.2.0 mai pubblicata; misura della gomma condivisa Firme/Foto: paint::ERASER_SIZES/eraser_radius/paint_eraser_size/set_eraser_size_at; slider comuni paint::slider_track/slider_fraction/paint_slider; foto: zoom solo di vista con la gomma, Draft.view); prima 2026-11-13 pomeriggio (foto tessera: keep_main_subject toglie oggetti staccati dalla persona, Gomma magica/Gomma/Annulla nell'editor, paint_brush/ERASER condivisi in paint.rs, brush/blobs di signature pub(super)); prima 2026-11-13 (cartella di output per zona in Impostazioni con scorrimento, popup Novita src/news.rs, update::cleanup -> bool); prima 2026-11-12 sera (foto tessera: portrait.rs, photo_panel.rs, zona propria ZONE_PHOTO=6 (Unisci diventa 7, 8 zone)); prima 2026-11-12 (gomma magica, ocrs, remap percorsi, consiglio OneDrive, cartella fissa di output); prima 2026-11-11 (1.2.0 Firme: passi 1-9 fatti in locale, da provare dal vivo; release non pubblicata)"
+  ultimo_aggiornamento: "2026-12-01 sera (VERSIONE 2.0.0: OCR con PaddleOCR in un sidecar separato. ToolsPDF.exe resta 29 MB; il motore e' ocr\\ocr.exe (PyInstaller onedir, 652 MB, modelli PP-OCRv5 mobile in ocr\\models, 20 MB) avviato alla prima richiesta OCR e spento con la barra; protocollo una riga JSON su stdin/stdout (src/tools/paddle.rs), motore scelto da ocr::recognize con ripiego sull'OCR di Windows; Impostazioni, gruppo Lingua OCR (ocr_lingua=latino|devanagari); Info mostra il motore in uso; release.ps1 allega ToolsPDF-<versione>-portable.zip (exe + ocr). Versioni fissate paddlepaddle 3.2.2 / paddleocr 3.7.0 / pyinstaller 6.16.0: la 3.3.x rompe i modelli PP-OCRv5 mobile. Provato: 40 parole su una pagina del CV in 3-5 s, devanagari 9 parole; test sidecar_reads_a_real_image (ignorato, si attiva con TOOLSPDF_OCR_EXE + TOOLSPDF_OCR_IMAGE). Prima 2026-12-01 (OCR: le pagine renderizzate oltre 10 000 px non bloccano piu' Comprimi/Dividi/Unisci. render_for_ocr abbassa i DPI (max 9996 px) e ocr::recognize rimpicciolisce le immagini troppo grandi; se l'OCR fallisce per altri motivi Comprimi, Dividi e Unisci continuano senza testo e lo scrivono nel riepilogo (compress_pdf_maybe_ocr / compress_image_maybe_ocr + TextizeError::{Fatal,Ocr}); provato sul CV Sanyukta (5 scansioni 2153x3143 pt: 2,16 MB -> 0,89 MB con 518 parole, 9 s). Prima 2026-11-20 (versione 1.5.0: anteprima grande della pagina acquisita nel pannello Scanner: due colonne, pannello largo 640 in Mode::Scanner (panel::WIDTH_SCANNER), scanner::page_preview -> tools::preview::Thumb con cache in scanner_panel::PreviewImage; prima versione 1.4.0 dopo la 1.3.0 pubblicata; compilata la 1.3.0: fix import windows-sys/VARIANT dello scanner, pannello Scanner collegato a Mode::Scanner, tasto Scanner e banner aggiornamento nella barra, set_topmost del pannello, WM_CAPTURECHANGED per Firme/Foto; prima 2026-11-13 13:30 (VERSIONE 1.3.0 al posto della 1.2.0 mai pubblicata; misura della gomma condivisa Firme/Foto: paint::ERASER_SIZES/eraser_radius/paint_eraser_size/set_eraser_size_at; slider comuni paint::slider_track/slider_fraction/paint_slider; foto: zoom solo di vista con la gomma, Draft.view); prima 2026-11-13 pomeriggio (foto tessera: keep_main_subject toglie oggetti staccati dalla persona, Gomma magica/Gomma/Annulla nell'editor, paint_brush/ERASER condivisi in paint.rs, brush/blobs di signature pub(super)); prima 2026-11-13 (cartella di output per zona in Impostazioni con scorrimento, popup Novita src/news.rs, update::cleanup -> bool); prima 2026-11-12 sera (foto tessera: portrait.rs, photo_panel.rs, zona propria ZONE_PHOTO=6 (Unisci diventa 7, 8 zone)); prima 2026-11-12 (gomma magica, ocrs, remap percorsi, consiglio OneDrive, cartella fissa di output); prima 2026-11-11 (1.2.0 Firme: passi 1-9 fatti in locale, da provare dal vivo; release non pubblicata)"
   ultima_pulizia: "2026-11-05"
 
   moduli_esistenti:
@@ -24,8 +24,12 @@ registro_codebase:
       funzioni_chiave: ["rasterize", "render_rgb", "render_for_ocr", "with_text_layer", "open"]
     - nome: "ocr"
       file: "rust/src/tools/ocr.rs"
-      responsabilita: "OCR di Windows (Windows.Media.Ocr) in un thread MTA; le immagini oltre MAX_DIMENSION (10 000 px) vengono rimpicciolite invece di essere rifiutate"
-      funzioni_chiave: ["available", "recognize", "MAX_DIMENSION"]
+      responsabilita: "scelta del motore: sidecar PaddleOCR se installato, altrimenti OCR di Windows (Windows.Media.Ocr) in un thread MTA; le immagini oltre MAX_DIMENSION (10 000 px) vengono rimpicciolite invece di essere rifiutate"
+      funzioni_chiave: ["available", "recognize", "engine_name", "recognize_windows", "windows_available", "MAX_DIMENSION"]
+    - nome: "paddle"
+      file: "rust/src/tools/paddle.rs"
+      responsabilita: "client del sidecar ocr\\ocr.exe: avvio pigro, una riga JSON per richiesta e una per risposta su stdin/stdout, riavvio una volta se il processo muore; PNG in base64 ridotto a MAX_SIDE 1600 px; coordinate normalizzate 0..1"
+      funzioni_chiave: ["available", "exe_path (TOOLSPDF_OCR_EXE per i test)", "recognize", "parse_answer", "encode", "MAX_SIDE"]
     - nome: "text_layer"
       file: "rust/src/tools/text_layer.rs"
       responsabilita: "testo invisibile allineato alla pagina, con font TrueType generato"
@@ -165,6 +169,8 @@ registro_codebase:
       dove: "ui/mod.rs, build.rs"
     - descrizione: "Office lavora su appoggi nascosti nella cartella di destinazione, cancellati da WorkFile"
       dove: "tools/office.rs"
+    - descrizione: "il motore OCR pesante resta fuori dall'exe: sidecar ocr\\ocr.exe avviato solo se serve, protocollo JSON su stdin/stdout, fallback sull'OCR di Windows se manca o fallisce"
+      dove: "tools/paddle.rs, tools/ocr.rs, rust/ocr/ocr.py"
 
   file_temporanei:
     - percorso: "D:/ToolsPDF_prova"
@@ -189,6 +195,8 @@ registro_codebase:
     - "non provati dal vivo: tasto Svuota, tema scuro, scorrimento di una lista lunga"
     - "HEIC non supportato"
     - "OCR: non gestisce pagine scansionate di traverso"
+    - "OCR PaddleOCR: provato su una pagina di CV (40 parole) e su un PNG in devanagari; da provare dal vivo su un PDF scansionato intero, dal trascinamento fino al testo selezionabile in Adobe Acrobat"
+    - "OCR PaddleOCR: la prima pagina dopo l'avvio della barra paga l'avvio a freddo del sidecar (circa 2-4 s); le successive no"
     - "hayro non gestisce blending e knockout: alcune pagine convertite possono differire"
     - "documenti lunghi di sole scansioni: per stare sotto 1 MB possono scendere a 60 DPI o meno"
     - "Office puo' creare file temporanei suoi, fuori dal controllo dell'app"

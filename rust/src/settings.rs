@@ -47,6 +47,9 @@ pub struct Settings {
     pub conversion: Conversion,
     /// OCR anche in Comprimi, Dividi e Unisci; la zona Testo lo fa sempre.
     pub always_ocr: bool,
+    /// Lingua del riconoscimento: false = latino (italiano, inglese...),
+    /// true = devanagari (hindi, marathi...). Vale per PaddleOCR.
+    pub ocr_devanagari: bool,
     pub side: Side,
     pub theme: Theme,
     /// Numero dello schermo (\\.\DISPLAYn); None sceglie il bordo esterno del desktop.
@@ -64,6 +67,7 @@ impl Default for Settings {
             save: Save::Beside,
             conversion: Conversion::Ask,
             always_ocr: true,
+            ocr_devanagari: false,
             side: Side::Right,
             theme: Theme::System,
             monitor: None,
@@ -93,6 +97,8 @@ impl Settings {
                 ("conversione", "mai") => settings.conversion = Conversion::Never,
                 ("ocr", "sempre") => settings.always_ocr = true,
                 ("ocr", "solo_testo") => settings.always_ocr = false,
+                ("ocr_lingua", "latino") => settings.ocr_devanagari = false,
+                ("ocr_lingua", "devanagari") => settings.ocr_devanagari = true,
                 ("lato", "destra") => settings.side = Side::Right,
                 ("lato", "sinistra") => settings.side = Side::Left,
                 ("tema", "sistema") => settings.theme = Theme::System,
@@ -130,9 +136,10 @@ impl Settings {
         let monitor = self.monitor.map_or_else(|| "auto".to_string(), |n| n.to_string());
         let space = if self.reserve { "riservato" } else { "sopra" };
         let ocr = if self.always_ocr { "sempre" } else { "solo_testo" };
+        let ocr_lingua = if self.ocr_devanagari { "devanagari" } else { "latino" };
         let updates = if self.check_updates { "chiedi" } else { "mai" };
         format!(
-            "# Impostazioni di Tools PDF\r\nlimite_mb={}\r\ndove_salvare={save}\r\nconversione={conversion}\r\nocr={ocr}\r\nlato={side}\r\ntema={theme}\r\nschermo={monitor}\r\nspazio={space}\r\naggiornamenti={updates}\r\n",
+            "# Impostazioni di Tools PDF\r\nlimite_mb={}\r\ndove_salvare={save}\r\nconversione={conversion}\r\nocr={ocr}\r\nocr_lingua={ocr_lingua}\r\nlato={side}\r\ntema={theme}\r\nschermo={monitor}\r\nspazio={space}\r\naggiornamenti={updates}\r\n",
             self.limit_mb
         )
     }
@@ -433,7 +440,7 @@ mod tests {
 
     #[test]
     fn round_trip_keeps_every_choice() {
-        let settings = Settings { limit_mb: 5, save: Save::Folder, conversion: Conversion::Never, always_ocr: false, side: Side::Left, theme: Theme::Dark, monitor: Some(2), reserve: true, check_updates: false };
+        let settings = Settings { limit_mb: 5, save: Save::Folder, conversion: Conversion::Never, always_ocr: false, ocr_devanagari: true, side: Side::Left, theme: Theme::Dark, monitor: Some(2), reserve: true, check_updates: false };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
         assert!(!Settings::default().reserve);
         assert_eq!(Settings::parse("\u{feff}spazio=riservato\naggiornamenti=mai").reserve, true);
@@ -459,6 +466,8 @@ mod tests {
     fn ocr_is_on_unless_disabled() {
         assert!(Settings::parse("").always_ocr);
         assert!(!Settings::parse("ocr=solo_testo").always_ocr);
+        assert!(!Settings::parse("").ocr_devanagari, "latino e' il predefinito");
+        assert!(Settings::parse("ocr_lingua=devanagari").ocr_devanagari);
     }
 
     #[test]

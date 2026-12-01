@@ -244,6 +244,7 @@ pub fn run(files: Vec<OsString>) {
         }
         tools::set_limit_mb(settings.limit_mb);
         tools::set_always_ocr(settings.always_ocr);
+        tools::set_ocr_devanagari(settings.ocr_devanagari);
         UI.with(|ui| ui.palette.set(paint::palette_for(settings.theme)));
 
         let (jobs, receiver) = channel::<Job>();
@@ -632,6 +633,7 @@ fn position_appbar(hwnd: HWND) {
 pub(crate) fn apply_settings(previous: Settings, current: Settings) {
     tools::set_limit_mb(current.limit_mb);
     tools::set_always_ocr(current.always_ocr);
+    tools::set_ocr_devanagari(current.ocr_devanagari);
     UI.with(|ui| ui.palette.set(paint::palette_for(current.theme)));
     let hwnd = main_hwnd();
     if !hwnd.is_null() {

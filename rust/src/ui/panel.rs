@@ -146,11 +146,12 @@ thread_local! {
 }
 
 /// Voci fisse delle impostazioni; l'ultima, Schermo, dipende dagli schermi collegati.
-const FIXED_GROUPS: [(&str, &[&str]); 6] = [
+const FIXED_GROUPS: [(&str, &[&str]); 7] = [
     ("Limite di peso", &["1 MB", "2 MB", "5 MB", "10 MB"]),
     ("Dove salvare", &["Accanto all'orig.", "Cartella fissa", "Chiedi sempre"]),
     ("Conversione in immagini", &["Chiedi", "Sempre", "Mai"]),
     ("OCR", &["In tutte le zone", "Solo zona Testo"]),
+    ("Lingua OCR", &["Latino (italiano, inglese…)", "Devanagari (hindi…)"]),
     ("Lato della barra", &["← Sinistra", "Destra →"]),
     ("Tema", &["Come Windows", "Chiaro", "Scuro"]),
 ];
@@ -183,7 +184,8 @@ fn choice_of(settings: &Settings, group: usize) -> usize {
             Conversion::Never => 2,
         },
         3 => usize::from(!settings.always_ocr),
-        4 => usize::from(settings.side == Side::Right),
+        4 => usize::from(settings.ocr_devanagari),
+        5 => usize::from(settings.side == Side::Right),
         _ => match settings.theme {
             Theme::System => 0,
             Theme::Light => 1,
@@ -202,7 +204,8 @@ fn with_choice(mut settings: Settings, group: usize, choice: usize) -> Settings 
         1 => settings.save = [Save::Beside, Save::Folder, Save::Ask][choice.min(2)],
         2 => settings.conversion = [Conversion::Ask, Conversion::Always, Conversion::Never][choice.min(2)],
         3 => settings.always_ocr = choice == 0,
-        4 => settings.side = if choice == 0 { Side::Left } else { Side::Right },
+        4 => settings.ocr_devanagari = choice == 1,
+        5 => settings.side = if choice == 0 { Side::Left } else { Side::Right },
         _ => settings.theme = [Theme::System, Theme::Light, Theme::Dark][choice.min(2)],
     }
     settings
@@ -895,7 +898,10 @@ fn paint_info(dc: HDC, hwnd: HWND, ui: &Ui, client: RECT) {
         ("Dividi", "Crea la cartella nome_pagine con un PDF per pagina, ognuno nel limite.".into()),
         (
             "Testo",
-            "Riconosce il testo delle scansioni con l'OCR di Windows e lo rende selezionabile. Comprimi, Dividi e Unisci fanno lo stesso, salvo OCR \"Solo zona Testo\" nelle impostazioni.".into(),
+            format!(
+                "Riconosce il testo delle scansioni e lo rende selezionabile. Motore in uso: {}. Comprimi, Dividi e Unisci fanno lo stesso, salvo OCR \"Solo zona Testo\" nelle impostazioni. Per documenti in hindi scegli \"Devanagari\" in Lingua OCR.",
+                crate::tools::ocr_engine_label()
+            ),
         ),
         (
             "Word",
@@ -927,7 +933,7 @@ fn paint_info(dc: HDC, hwnd: HWND, ui: &Ui, client: RECT) {
         ),
         (
             "Crediti",
-            "Scritte dei moduli lette con ocrs (MIT/Apache-2.0). Modelli: Ocrs models (github.com/robertknight/ocrs-models), addestrati sul dataset HierText di Google Research, licenza CC BY-SA 4.0. Sfondo delle foto staccato con U-2-Net (modello u2netp, Xuebin Qin e altri, github.com/xuebinqin/U-2-Net, Apache-2.0).".into(),
+            "Scritte dei moduli lette con ocrs (MIT/Apache-2.0). Modelli: Ocrs models (github.com/robertknight/ocrs-models), addestrati sul dataset HierText di Google Research, licenza CC BY-SA 4.0. Testo delle scansioni letto con PaddleOCR e PaddlePaddle (Apache-2.0, modelli PP-OCRv5). Sfondo delle foto staccato con U-2-Net (modello u2netp, Xuebin Qin e altri, github.com/xuebinqin/U-2-Net, Apache-2.0).".into(),
         ),
     ];
     for (heading, body) in paragraphs {

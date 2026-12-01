@@ -1,0 +1,14 @@
+# Dipendenze del motore OCR di Tools PDF (sidecar in questa cartella).
+#
+# Versioni fissate: sono le uniche provate insieme su Windows 11 (CPU Intel,
+# nessuna GPU) e valgono sia per l'esecuzione da sorgente sia per la build con
+# PyInstaller. Cambiarle richiede di ripetere le prove su latino e devanagari.
+#
+# paddlepaddle 3.2.2: la 3.3.x rompe il riconoscimento con i modelli PP-OCRv5
+# mobile (NotImplementedError su pir::ArrayAttribute<pir::DoubleAttribute>).
+# paddleocr 3.7.0: pipeline PaddleOCR 3.x, supporta text_detection_model_dir.
+paddlepaddle==3.2.2
+paddleocr==3.7.0
+
+# Serve solo per creare ocr.exe, non a runtime.
+pyinstaller==6.16.0

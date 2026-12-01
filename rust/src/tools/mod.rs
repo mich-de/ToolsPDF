@@ -10,6 +10,7 @@ mod keep_text;
 pub mod location;
 mod ocr;
 mod office;
+mod paddle;
 pub mod preview;
 mod pdf_write;
 pub mod portrait;
@@ -35,6 +36,24 @@ pub const DEFAULT_LIMIT: usize = 1_000_000;
 
 static LIMIT: AtomicUsize = AtomicUsize::new(DEFAULT_LIMIT);
 static ALWAYS_OCR: AtomicBool = AtomicBool::new(true);
+/// Lingua del sidecar PaddleOCR: false = latino, true = devanagari.
+static OCR_DEVANAGARI: AtomicBool = AtomicBool::new(false);
+
+/// Lingua del riconoscimento (PaddleOCR). L'OCR di Windows usa le lingue
+/// installate nel sistema e ignora questa scelta.
+pub fn set_ocr_devanagari(on: bool) {
+    OCR_DEVANAGARI.store(on, Ordering::Relaxed);
+}
+
+pub(super) fn ocr_devanagari() -> bool {
+    OCR_DEVANAGARI.load(Ordering::Relaxed)
+}
+
+/// Nome del motore OCR in uso, per la pagina Info: aiuta a capire perche' una
+/// lingua non viene letta (l'OCR di Windows usa solo le lingue del sistema).
+pub fn ocr_engine_label() -> &'static str {
+    ocr::engine_name()
+}
 
 /// Attiva o disattiva l'OCR in Comprimi, Dividi e Unisci. La zona Testo lo fa sempre.
 pub fn set_always_ocr(on: bool) {

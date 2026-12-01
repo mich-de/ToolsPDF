@@ -54,6 +54,15 @@ Copy-Item $built $exe -Force -ErrorAction Stop
 # La copia accanto al progetto fallisce se quella barra e' aperta: non blocca la release.
 try {
     Copy-Item $built (Join-Path $root "ToolsPDF.exe") -Force -ErrorAction Stop
+    # Motore OCR accanto alla barra, se e' gia' stato costruito.
+    $ocrLocal = Join-Path $root "dist\ocr"
+    if (-not (Test-Path (Join-Path $ocrLocal "ocr.exe"))) {
+        $ocrLocal = Join-Path (Join-Path $env:LOCALAPPDATA "ToolsPDF\dist") "ocr"
+    }
+    if (Test-Path (Join-Path $ocrLocal "ocr.exe")) {
+        Remove-Item -Recurse -Force (Join-Path $root "ocr") -ErrorAction SilentlyContinue
+        Copy-Item -Recurse $ocrLocal (Join-Path $root "ocr")
+    }
 } catch {
     Write-Warning "ToolsPDF.exe del progetto in uso: non aggiornato. Chiudere la barra e ricopiare da $exe"
 }
@@ -65,9 +74,32 @@ $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 $versionFile = Join-Path $out "version.txt"
 [IO.File]::WriteAllText($versionFile, "$version`r`n$hash`r`n")
 
+# Pacchetto portatile: ToolsPDF.exe + cartella ocr (motore PaddleOCR). Si crea solo
+# se il sidecar e' stato costruito con rust\ocr\build.ps1.
+$assets = @($exe, $versionFile)
+$ocr = Join-Path $root "dist\ocr"
+if (-not (Test-Path (Join-Path $ocr "ocr.exe"))) {
+    $ocr = Join-Path (Join-Path $env:LOCALAPPDATA "ToolsPDF\dist") "ocr"
+}
+if (Test-Path (Join-Path $ocr "ocr.exe")) {
+    $zip = Join-Path $out "ToolsPDF-$version-portable.zip"
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
+    $stage = Join-Path $out "portable"
+    Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    Copy-Item $exe (Join-Path $stage "ToolsPDF.exe") -Force
+    Copy-Item -Recurse $ocr (Join-Path $stage "ocr")
+    # Compress-Archive gestisce a fatica 650 MB: si usa lo zip del sistema, silenzioso.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+    Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+    Write-Output ("Pacchetto portatile: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+    $assets += $zip
+}
+
 if (-not $Notes) { $Notes = "Tools PDF $version" }
 git -C $root push
 if ($LASTEXITCODE -ne 0) { throw "git push non riuscito." }
-gh release create "v$version" $exe $versionFile --repo $repo --title "Tools PDF $version" --notes $Notes
+gh release create "v$version" @assets --repo $repo --title "Tools PDF $version" --notes $Notes
 if ($LASTEXITCODE -ne 0) { throw "Creazione della release non riuscita." }
 Write-Output "Pubblicata v$version (SHA-256 $hash)"
