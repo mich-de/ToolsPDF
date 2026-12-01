@@ -2,14 +2,14 @@
 
 ```yaml
 registro_codebase:
-  ultimo_aggiornamento: "2026-11-20 (versione 1.5.0: anteprima grande della pagina acquisita nel pannello Scanner: due colonne, pannello largo 640 in Mode::Scanner (panel::WIDTH_SCANNER), scanner::page_preview -> tools::preview::Thumb con cache in scanner_panel::PreviewImage; prima versione 1.4.0 dopo la 1.3.0 pubblicata; compilata la 1.3.0: fix import windows-sys/VARIANT dello scanner, pannello Scanner collegato a Mode::Scanner, tasto Scanner e banner aggiornamento nella barra, set_topmost del pannello, WM_CAPTURECHANGED per Firme/Foto; prima 2026-11-13 13:30 (VERSIONE 1.3.0 al posto della 1.2.0 mai pubblicata; misura della gomma condivisa Firme/Foto: paint::ERASER_SIZES/eraser_radius/paint_eraser_size/set_eraser_size_at; slider comuni paint::slider_track/slider_fraction/paint_slider; foto: zoom solo di vista con la gomma, Draft.view); prima 2026-11-13 pomeriggio (foto tessera: keep_main_subject toglie oggetti staccati dalla persona, Gomma magica/Gomma/Annulla nell'editor, paint_brush/ERASER condivisi in paint.rs, brush/blobs di signature pub(super)); prima 2026-11-13 (cartella di output per zona in Impostazioni con scorrimento, popup Novita src/news.rs, update::cleanup -> bool); prima 2026-11-12 sera (foto tessera: portrait.rs, photo_panel.rs, zona propria ZONE_PHOTO=6 (Unisci diventa 7, 8 zone)); prima 2026-11-12 (gomma magica, ocrs, remap percorsi, consiglio OneDrive, cartella fissa di output); prima 2026-11-11 (1.2.0 Firme: passi 1-9 fatti in locale, da provare dal vivo; release non pubblicata)"
+  ultimo_aggiornamento: "2026-12-01 (OCR: le pagine renderizzate oltre 10 000 px non bloccano piu' Comprimi/Dividi/Unisci. render_for_ocr abbassa i DPI (max 9996 px) e ocr::recognize rimpicciolisce le immagini troppo grandi; se l'OCR fallisce per altri motivi Comprimi, Dividi e Unisci continuano senza testo e lo scrivono nel riepilogo (compress_pdf_maybe_ocr / compress_image_maybe_ocr + TextizeError::{Fatal,Ocr}); provato sul CV Sanyukta (5 scansioni 2153x3143 pt: 2,16 MB -> 0,89 MB con 518 parole, 9 s). Prima 2026-11-20 (versione 1.5.0: anteprima grande della pagina acquisita nel pannello Scanner: due colonne, pannello largo 640 in Mode::Scanner (panel::WIDTH_SCANNER), scanner::page_preview -> tools::preview::Thumb con cache in scanner_panel::PreviewImage; prima versione 1.4.0 dopo la 1.3.0 pubblicata; compilata la 1.3.0: fix import windows-sys/VARIANT dello scanner, pannello Scanner collegato a Mode::Scanner, tasto Scanner e banner aggiornamento nella barra, set_topmost del pannello, WM_CAPTURECHANGED per Firme/Foto; prima 2026-11-13 13:30 (VERSIONE 1.3.0 al posto della 1.2.0 mai pubblicata; misura della gomma condivisa Firme/Foto: paint::ERASER_SIZES/eraser_radius/paint_eraser_size/set_eraser_size_at; slider comuni paint::slider_track/slider_fraction/paint_slider; foto: zoom solo di vista con la gomma, Draft.view); prima 2026-11-13 pomeriggio (foto tessera: keep_main_subject toglie oggetti staccati dalla persona, Gomma magica/Gomma/Annulla nell'editor, paint_brush/ERASER condivisi in paint.rs, brush/blobs di signature pub(super)); prima 2026-11-13 (cartella di output per zona in Impostazioni con scorrimento, popup Novita src/news.rs, update::cleanup -> bool); prima 2026-11-12 sera (foto tessera: portrait.rs, photo_panel.rs, zona propria ZONE_PHOTO=6 (Unisci diventa 7, 8 zone)); prima 2026-11-12 (gomma magica, ocrs, remap percorsi, consiglio OneDrive, cartella fissa di output); prima 2026-11-11 (1.2.0 Firme: passi 1-9 fatti in locale, da provare dal vivo; release non pubblicata)"
   ultima_pulizia: "2026-11-05"
 
   moduli_esistenti:
     - nome: "tools (Rust) - versione attiva"
       file: "rust/src/tools/mod.rs"
       responsabilita: "tipi comuni, riconoscimento file, smistamento operazioni, salvataggio; OCR in Comprimi/Dividi/Unisci se attivo (set_always_ocr)"
-      funzioni_chiave: ["load", "run", "run_with", "run_join", "join_with", "set_always_ocr", "extra_ocr", "compress_pdf", "write_new", "save_pages"]
+      funzioni_chiave: ["load", "run", "run_with", "run_join", "join_with", "set_always_ocr", "extra_ocr", "compress_pdf", "compress_pdf_maybe_ocr", "compress_image_maybe_ocr", "write_new", "save_pages"]
     - nome: "imaging"
       file: "rust/src/tools/imaging.rs"
       responsabilita: "immagine in PDF di una pagina sotto il limite"
@@ -20,12 +20,12 @@ registro_codebase:
       funzioni_chiave: ["shrink", "load_error"]
     - nome: "raster"
       file: "rust/src/tools/raster.rs"
-      responsabilita: "pagine in JPEG con hayro, con testo OCR opzionale"
-      funzioni_chiave: ["rasterize", "render_rgb", "with_text_layer", "open"]
+      responsabilita: "pagine in JPEG con hayro, con testo OCR opzionale; render_for_ocr sceglie i DPI sotto il limite di Windows (10 000 px)"
+      funzioni_chiave: ["rasterize", "render_rgb", "render_for_ocr", "with_text_layer", "open"]
     - nome: "ocr"
       file: "rust/src/tools/ocr.rs"
-      responsabilita: "OCR di Windows (Windows.Media.Ocr) in un thread MTA"
-      funzioni_chiave: ["available", "recognize"]
+      responsabilita: "OCR di Windows (Windows.Media.Ocr) in un thread MTA; le immagini oltre MAX_DIMENSION (10 000 px) vengono rimpicciolite invece di essere rifiutate"
+      funzioni_chiave: ["available", "recognize", "MAX_DIMENSION"]
     - nome: "text_layer"
       file: "rust/src/tools/text_layer.rs"
       responsabilita: "testo invisibile allineato alla pagina, con font TrueType generato"
@@ -33,7 +33,7 @@ registro_codebase:
     - nome: "textize"
       file: "rust/src/tools/textize.rs"
       responsabilita: "zona Testo; usata anche da Comprimi, Dividi e Unisci con OCR attivo"
-      funzioni_chiave: ["from_pdf", "from_image", "add_text (OCR senza riduzione, usata da Dividi)", "has_original_text (testo vero, escluso il nostro font TPDF; usata da Word)"]
+      funzioni_chiave: ["from_pdf", "from_image", "try_from_image", "try_add_text", "finish_pdf", "TextizeError (Fatal | Ocr)", "has_original_text (testo vero, escluso il nostro font TPDF; usata da Word)"]
     - nome: "docx"
       file: "rust/src/tools/docx.rs"
       responsabilita: "zona Word per scansioni e immagini: docx con pagina come immagine (PNG bianco e nero o JPEG) dietro al testo OCR trasparente (w14:noFill, cornici framePr, fitText); zip minimo scritto a mano"
@@ -210,6 +210,8 @@ L'exe esce in `rust\target\x86_64-pc-windows-gnullvm\release\toolspdf.exe`.
 cargo test
 set TOOLSPDF_CORPUS=cartella con PDF
 cargo test --release corpus -- --ignored --nocapture
+set TOOLSPDF_SCAN=cartella con scanning PDF (prova OCR su pagine grandi)
+cargo test --release real_scan -- --ignored --nocapture
 set TOOLSPDF_OFFICE=cartella normale con relazione.docx e conti.xlsx
 cargo test real_office -- --ignored --nocapture
 ```

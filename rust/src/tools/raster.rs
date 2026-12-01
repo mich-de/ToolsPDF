@@ -88,7 +88,7 @@ fn recognize_pages(pdf: &Pdf, progress: Progress) -> Vec<Vec<Word>> {
         .map(|(i, page)| {
             let pct = 0.05 + 0.35 * i as f64 / count as f64;
             progress(pct, &format!("Riconoscimento testo: pagina {} di {count}…", i + 1));
-            ocr::recognize(&render_rgb(page, OCR_DPI)).unwrap_or_default()
+            render_for_ocr(page).and_then(|img| ocr::recognize(&img)).unwrap_or_default()
         })
         .collect()
 }
@@ -102,6 +102,22 @@ pub fn with_text_layer(plain: &[u8], words: impl Iterator<Item = Vec<Word>>) -> 
     let mut out = Vec::new();
     doc.save_modern(&mut out).map_err(|e| fail(e.to_string()))?;
     Ok(out)
+}
+
+/// Renderizza la pagina per l'OCR: usa OCR_DPI, abbassandolo se supererebbe il limite
+/// di Windows (10 000 px). Fallisce se neppure a 1 DPI ci sta.
+pub fn render_for_ocr(page: &Page) -> Result<RgbImage, String> {
+    let (w, h) = page.render_dimensions();
+    let max_pt = w.max(h);
+    if !max_pt.is_finite() || max_pt <= 0.0 {
+        return Err("pagina senza dimensioni".into());
+    }
+    let max_dpi = ((ocr::MAX_DIMENSION - 4) as f32 * 72.0 / max_pt).floor() as u32;
+    let dpi = OCR_DPI.min(max_dpi);
+    if dpi == 0 {
+        return Err("pagina troppo grande per l'OCR".into());
+    }
+    Ok(render_rgb(page, dpi))
 }
 
 /// Pagina diritta su sfondo bianco.

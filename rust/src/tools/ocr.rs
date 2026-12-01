@@ -10,7 +10,7 @@ use windows::Win32::System::Com::CoIncrementMTAUsage;
 
 use super::text_layer::Word;
 
-const MAX_DIMENSION: u32 = 10000;
+pub(super) const MAX_DIMENSION: u32 = 10000;
 
 /// Vero se Windows ha almeno una lingua con riconoscimento del testo.
 pub fn available() -> bool {
@@ -35,10 +35,23 @@ fn in_com_thread<T: Send>(action: impl FnOnce() -> T + Send) -> Option<T> {
 }
 
 fn recognize_inner(image: &RgbImage) -> Result<Vec<Word>, String> {
-    let (width, height) = image.dimensions();
-    if width.max(height) > MAX_DIMENSION {
-        return Err("pagina troppo grande per l'OCR".into());
+    let (w, h) = image.dimensions();
+    if w == 0 || h == 0 {
+        return Ok(Vec::new());
     }
+    let scaled;
+    let image = if w.max(h) > MAX_DIMENSION {
+        let (nw, nh) = if h > w {
+            (((w as u64 * MAX_DIMENSION as u64 / h as u64) as u32).max(1), MAX_DIMENSION)
+        } else {
+            (MAX_DIMENSION, ((h as u64 * MAX_DIMENSION as u64 / w as u64) as u32).max(1))
+        };
+        scaled = image::imageops::resize(image, nw, nh, image::imageops::FilterType::Triangle);
+        &scaled
+    } else {
+        image
+    };
+    let (width, height) = image.dimensions();
     let describe = |e: windows::core::Error| e.message();
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(describe)?;

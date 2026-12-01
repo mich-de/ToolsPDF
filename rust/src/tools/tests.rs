@@ -371,6 +371,74 @@ fn join_adds_ocr_and_keeps_native_text_when_enabled() {
 }
 
 #[test]
+fn oversized_page_and_image_are_scaled_for_ocr() {
+    let pdf = pdf_write::write_jpeg_pdf(&[pdf_write::JpegPage {
+        data: noisy_jpeg(40, 40, 75),
+        width_pt: 595.0,
+        height_pt: 3500.0,
+    }])
+    .unwrap();
+    let pdf_path = write_temp("lunga.pdf", &pdf);
+    let text_out = run_on(Operation::Text, &pdf_path, &never_asked).unwrap();
+    checked_output(&text_out, &pdf_path);
+    let comp_out = run_ocr(Operation::Compress, &pdf_path, &never_asked, true).unwrap();
+    assert!(!comp_out.summary.contains("OCR non riuscito"), "riepilogo: {}", comp_out.summary);
+    checked_output(&comp_out, &pdf_path);
+
+    let img_path = write_temp("larga.png", &noisy_png(10_500, 80));
+    let img_text = run_on(Operation::Text, &img_path, &never_asked).unwrap();
+    checked_output(&img_text, &img_path);
+    let img_comp = run_ocr(Operation::Compress, &img_path, &never_asked, true).unwrap();
+    assert!(!img_comp.summary.contains("OCR non riuscito"), "riepilogo: {}", img_comp.summary);
+    checked_output(&img_comp, &img_path);
+}
+
+#[test]
+fn compress_split_and_join_succeed_when_ocr_fails() {
+    let huge = pdf_write::write_jpeg_pdf(&[pdf_write::JpegPage {
+        data: noisy_jpeg(40, 40, 75),
+        width_pt: 800_000.0,
+        height_pt: 800_000.0,
+    }])
+    .unwrap();
+    let input = write_temp("enorme.pdf", &huge);
+
+    match run_on(Operation::Text, &input, &never_asked) {
+        Err(Error::Message(m)) => assert!(m.contains("pagina troppo grande per l'OCR"), "{m}"),
+        Err(other) => panic!("Testo doveva fallire: {other:?}"),
+        Ok(out) => panic!("Testo doveva fallire: {}", out.summary),
+    }
+
+    let comp = run_ocr(Operation::Compress, &input, &never_asked, true).unwrap();
+    assert!(comp.summary.contains("OCR non riuscito"), "riepilogo: {}", comp.summary);
+    checked_output(&comp, &input);
+
+    let split = run_ocr(Operation::Split, &input, &never_asked, true).unwrap();
+    assert!(split.summary.contains("OCR non riuscito"), "riepilogo: {}", split.summary);
+    let pages: Vec<PathBuf> = fs::read_dir(&split.output).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(pages.len(), 1);
+    assert!(fs::read(&pages[0]).unwrap().len() <= DEFAULT_LIMIT);
+
+    let normal = write_temp("normale.pdf", &build_pdf("TestoVero", &dct_dict(40, 40), &noisy_jpeg(40, 40, 75), 0));
+    let joined = join_ocr(&[input.clone(), normal], true);
+    assert!(joined.summary.contains("OCR non riuscito"), "riepilogo: {}", joined.summary);
+    assert_eq!(Pdf::new(checked_output(&joined, &input)).unwrap().pages().len(), 2);
+}
+
+#[test]
+fn password_pdf_does_not_fall_back_on_compress_with_ocr() {
+    let mut plan = edit::Plan::new(1);
+    plan.password = Some("Segreta-1".into());
+    let locked = edit::apply(&pages_pdf(1), &plan).unwrap();
+    let input = write_temp("bloccato.pdf", &locked);
+    match run_ocr(Operation::Compress, &input, &never_asked, true) {
+        Err(Error::Message(m)) => assert!(m.contains("password"), "{m}"),
+        Err(other) => panic!("doveva segnalare la password: {other:?}"),
+        Ok(out) => panic!("doveva segnalare la password: {}", out.summary),
+    }
+}
+
+#[test]
 fn join_keeps_every_page_in_order_and_stays_under_limit() {
     let dir = temp_dir();
     let a = dir.join("a.pdf");
@@ -603,6 +671,28 @@ fn real_office() {
 
     let leftovers: Vec<_> = fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name()).filter(|n| n.to_string_lossy().starts_with("~toolspdf")).collect();
     assert!(leftovers.is_empty(), "file di lavoro rimasti: {leftovers:?}");
+}
+
+/// Prova su scansioni vere: `TOOLSPDF_SCAN=cartella cargo test real_scan -- --ignored --nocapture`.
+/// Comprimi deve riuscire anche quando una pagina e' troppo grande per l'OCR di Windows.
+#[test]
+#[ignore]
+fn real_scan() {
+    let folder = PathBuf::from(std::env::var_os("TOOLSPDF_SCAN").expect("TOOLSPDF_SCAN non impostata"));
+    let dir = temp_dir();
+    for entry in fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("pdf")) {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_owned();
+        let input = dir.join(&name);
+        fs::write(&input, fs::read(&path).unwrap()).unwrap();
+        let started = std::time::Instant::now();
+        let out = run_ocr(Operation::Compress, &input, &|_| true, true).unwrap();
+        println!("{}: {} in {:.1}s", name.to_string_lossy(), out.summary, started.elapsed().as_secs_f32());
+        checked_output(&out, &input);
+    }
 }
 
 #[test]

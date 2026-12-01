@@ -11,7 +11,7 @@ use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use image::{ExtendedColorType, ImageEncoder, RgbImage};
 
 use super::imaging::{self, Raster};
-use super::raster::{self, render_rgb, OCR_DPI};
+use super::raster::{self, render_for_ocr, render_rgb};
 use super::text_layer::Word;
 use super::{ocr, Error, Progress};
 
@@ -55,7 +55,12 @@ pub fn from_pdf(data: &[u8], progress: Progress) -> Result<Built, Error> {
         progress(0.05 + 0.85 * i as f64 / total as f64, &format!("Pagina {} di {total}…", i + 1));
         // L'OCR legge meglio ad alta risoluzione; l'immagine si disegna direttamente a
         // IMAGE_DPI, senza ricampionare: le scansioni in bianco e nero restano nitide.
-        let words = if with_ocr { recognize(&render_rgb(page, OCR_DPI))? } else { Vec::new() };
+        let words = if with_ocr {
+            let ocr_img = render_for_ocr(page).map_err(|e| Error::msg(format!("OCR non riuscito: {e}")))?;
+            recognize(&ocr_img)?
+        } else {
+            Vec::new()
+        };
         let image = render_rgb(page, IMAGE_DPI as u32);
         let scale = 72.0 / IMAGE_DPI;
         let size = (f64::from(image.width()) * scale, f64::from(image.height()) * scale);

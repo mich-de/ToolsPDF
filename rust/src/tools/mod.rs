@@ -223,13 +223,8 @@ fn join_with(files: &[Loaded], dest: &Destination, cb: Callbacks, with_ocr: bool
     guarded(|| {
         let total: usize = files.iter().map(|f| f.data.len()).sum();
         let merged = join::merge(files, dest, cb)?;
-        let (out, note) = if with_ocr {
-            let after_merge = |p: f64, text: &str| (cb.progress)(0.5 + 0.5 * p, text);
-            textize::from_pdf(merged, Callbacks { progress: &after_merge, confirm: cb.confirm })?
-        } else {
-            (cb.progress)(0.6, &format!("Riduzione a {}…", limit_label()));
-            compress_pdf(merged, cb)?
-        };
+        let after_merge = |p: f64, text: &str| (cb.progress)(0.5 + 0.5 * p, text);
+        let (out, note) = compress_pdf_maybe_ocr(merged, Callbacks { progress: &after_merge, confirm: cb.confirm }, with_ocr)?;
         let output = save(dest, &format!("_unito{}", limit_suffix()), &out, cb)?;
         Ok(Outcome { output, is_folder: false, summary: sizes_summary(total, out.len(), &note) })
     })
@@ -256,10 +251,8 @@ fn prepare<'a>(file: &'a Loaded, dest: &Destination, cb: Callbacks) -> Result<Pr
 
 fn run_compress(file: &Loaded, dest: &Destination, cb: Callbacks, with_ocr: bool) -> Result<Outcome, Error> {
     let (out, note) = match prepare(file, dest, cb)? {
-        Prepared::Pdf(data) if with_ocr => textize::from_pdf(data, cb)?,
-        Prepared::Pdf(data) => compress_pdf(data, cb)?,
-        Prepared::Image(data) if with_ocr => textize::from_image(data, cb)?,
-        Prepared::Image(data) => (imaging::compress_image(data, 0, cb.progress)?, String::new()),
+        Prepared::Pdf(data) => compress_pdf_maybe_ocr(data, cb, with_ocr)?,
+        Prepared::Image(data) => compress_image_maybe_ocr(data, cb, with_ocr)?,
     };
     let output = save(dest, &limit_suffix(), &out, cb)?;
     Ok(Outcome { output, is_folder: false, summary: sizes_summary(file.data.len(), out.len(), &note) })
@@ -280,19 +273,26 @@ fn run_split(file: &Loaded, dest: &Destination, cb: Callbacks, with_ocr: bool) -
         Prepared::Pdf(data) if with_ocr => {
             // Prima il testo su tutto il documento, poi la divisione: ogni pagina lo eredita.
             let first_half = |p: f64, text: &str| (cb.progress)(0.5 * p, text);
-            let with_text = textize::add_text(&data, &first_half)?;
-            drop(data);
-            ocr_note = with_text.note;
-            let second_half = |p: f64, text: &str| (cb.progress)(0.3 + 0.7 * p, text);
-            split::split(&with_text.bytes, Callbacks { progress: &second_half, confirm: cb.confirm })?
+            match textize::try_add_text(&data, &first_half) {
+                Ok(with_text) => {
+                    drop(data);
+                    ocr_note = with_text.note;
+                    let second_half = |p: f64, text: &str| (cb.progress)(0.3 + 0.7 * p, text);
+                    split::split(&with_text.bytes, Callbacks { progress: &second_half, confirm: cb.confirm })?
+                }
+                Err(textize::TextizeError::Fatal(e)) => return Err(e),
+                Err(textize::TextizeError::Ocr(_)) => {
+                    ocr_note = "OCR non riuscito".into();
+                    split::split(&data, cb)?
+                }
+            }
         }
         Prepared::Pdf(data) => split::split(&data, cb)?,
-        Prepared::Image(data) if with_ocr => {
-            let (page, note) = textize::from_image(data, cb)?;
+        Prepared::Image(data) => {
+            let (page, note) = compress_image_maybe_ocr(data, cb, with_ocr)?;
             ocr_note = note;
             (vec![page], 0)
         }
-        Prepared::Image(data) => (vec![imaging::compress_image(data, 0, cb.progress)?], 0),
     };
     (cb.progress)(0.98, "Salvataggio…");
     let folder = save_pages(dest, &file.name, &pages)
@@ -358,7 +358,38 @@ fn sizes_summary(input: usize, output: usize, note: &str) -> String {
     text
 }
 
-fn compress_pdf(data: Vec<u8>, cb: Callbacks) -> Result<(Vec<u8>, String), Error> {
+fn append_note(base: String, extra: &str) -> String {
+    if base.is_empty() { extra.to_string() } else { format!("{base} · {extra}") }
+}
+
+/// Comprime un PDF tentando prima l'OCR se richiesto; se l'OCR fallisce, comprime lo stesso.
+fn compress_pdf_maybe_ocr(data: Vec<u8>, cb: Callbacks, with_ocr: bool) -> Result<(Vec<u8>, String), Error> {
+    if !with_ocr {
+        return compress_pdf(data, cb, true);
+    }
+    match textize::try_add_text(&data, cb.progress) {
+        Ok(with_text) => textize::finish_pdf(data, with_text, cb),
+        Err(textize::TextizeError::Fatal(e)) => Err(e),
+        Err(textize::TextizeError::Ocr(_)) => {
+            let (out, note) = compress_pdf(data, cb, false)?;
+            Ok((out, append_note(note, "OCR non riuscito")))
+        }
+    }
+}
+
+/// Comprime un'immagine tentando prima l'OCR se richiesto; se l'OCR fallisce, comprime lo stesso.
+fn compress_image_maybe_ocr(data: &[u8], cb: Callbacks, with_ocr: bool) -> Result<(Vec<u8>, String), Error> {
+    if !with_ocr {
+        return Ok((imaging::compress_image(data, 0, cb.progress)?, String::new()));
+    }
+    match textize::try_from_image(data, cb) {
+        Ok(result) => Ok(result),
+        Err(textize::TextizeError::Fatal(e)) => Err(e),
+        Err(textize::TextizeError::Ocr(_)) => Ok((imaging::compress_image(data, 0, cb.progress)?, "OCR non riuscito".into())),
+    }
+}
+
+fn compress_pdf(data: Vec<u8>, cb: Callbacks, with_ocr: bool) -> Result<(Vec<u8>, String), Error> {
     if data.len() <= limit() {
         return Ok((data, format!("già sotto {}", limit_label())));
     }
@@ -371,7 +402,7 @@ fn compress_pdf(data: Vec<u8>, cb: Callbacks) -> Result<(Vec<u8>, String), Error
     if !(cb.confirm)(kept) {
         return Err(Error::Cancelled);
     }
-    let out = raster::rasterize(data, true, cb.progress)?;
+    let out = raster::rasterize(data, with_ocr, cb.progress)?;
     let note = out.note();
     Ok((out.bytes, note))
 }
