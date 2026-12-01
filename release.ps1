@@ -5,7 +5,10 @@
 # Le barre gia' installate leggono version.txt dall'ultima release e propongono l'aggiornamento.
 # Solo test, compilazione e copia accanto al progetto, senza pubblicare:
 #   powershell -File release.ps1 -BuildOnly
-param([string]$Notes = "", [switch]$BuildOnly)
+# Il motore OCR si cerca in dist\ocr del progetto, in %LOCALAPPDATA%\ToolsPDF\dist\ocr
+# e in C:\ToolsPDF-ocr\dist\ocr (la cartella usata da rust\ocr\build.ps1 -Base C:\ToolsPDF-ocr).
+# Con -OcrDir si indica un percorso preciso.
+param([string]$Notes = "", [switch]$BuildOnly, [string]$OcrDir = "")
 # Non "Stop": in PowerShell 5.1 cargo, git e gh scrivono su stderr anche quando riescono.
 # Gli errori si controllano con $LASTEXITCODE.
 $ErrorActionPreference = "Continue"
@@ -15,6 +18,15 @@ $root = $PSScriptRoot
 $rust = Join-Path $root "rust"
 $match = Select-String -Path (Join-Path $rust "Cargo.toml") -Pattern '^version = "(.+)"' | Select-Object -First 1
 $version = $match.Matches[0].Groups[1].Value
+
+# Cartella del sidecar OCR gia' costruita, oppure $null se non c'e'.
+function Find-Ocr {
+    $candidates = @($OcrDir, (Join-Path $root "dist\ocr"), (Join-Path (Join-Path $env:LOCALAPPDATA "ToolsPDF") "dist\ocr"), "C:\ToolsPDF-ocr\dist\ocr")
+    foreach ($dir in $candidates) {
+        if ($dir -and (Test-Path (Join-Path $dir "ocr.exe"))) { return $dir }
+    }
+    return $null
+}
 
 $llvm = Get-ChildItem (Join-Path $env:USERPROFILE ".llvm-mingw") -Directory | Select-Object -First 1
 $env:PATH = (Join-Path $env:USERPROFILE ".cargo\bin") + ";" + (Join-Path $llvm.FullName "bin") + ";" + $env:PATH
@@ -55,11 +67,8 @@ Copy-Item $built $exe -Force -ErrorAction Stop
 try {
     Copy-Item $built (Join-Path $root "ToolsPDF.exe") -Force -ErrorAction Stop
     # Motore OCR accanto alla barra, se e' gia' stato costruito.
-    $ocrLocal = Join-Path $root "dist\ocr"
-    if (-not (Test-Path (Join-Path $ocrLocal "ocr.exe"))) {
-        $ocrLocal = Join-Path (Join-Path $env:LOCALAPPDATA "ToolsPDF\dist") "ocr"
-    }
-    if (Test-Path (Join-Path $ocrLocal "ocr.exe")) {
+    $ocrLocal = Find-Ocr
+    if ($ocrLocal) {
         Remove-Item -Recurse -Force (Join-Path $root "ocr") -ErrorAction SilentlyContinue
         Copy-Item -Recurse $ocrLocal (Join-Path $root "ocr")
     }
@@ -77,11 +86,8 @@ $versionFile = Join-Path $out "version.txt"
 # Pacchetto portatile: ToolsPDF.exe + cartella ocr (motore PaddleOCR). Si crea solo
 # se il sidecar e' stato costruito con rust\ocr\build.ps1.
 $assets = @($exe, $versionFile)
-$ocr = Join-Path $root "dist\ocr"
-if (-not (Test-Path (Join-Path $ocr "ocr.exe"))) {
-    $ocr = Join-Path (Join-Path $env:LOCALAPPDATA "ToolsPDF\dist") "ocr"
-}
-if (Test-Path (Join-Path $ocr "ocr.exe")) {
+$ocr = Find-Ocr
+if ($ocr) {
     $zip = Join-Path $out "ToolsPDF-$version-portable.zip"
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     $stage = Join-Path $out "portable"
